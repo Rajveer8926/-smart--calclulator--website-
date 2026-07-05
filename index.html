@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartCalc Shopkeeper - Billing Calculator & Ledger Book</title>
+  <meta name="description" content="A state-of-the-art billing calculator and credit ledger application for shopkeepers and small retail merchants. Parse items from text, track sales/expenses, and manage credit logs.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Receipt Print Overlay (Hidden on screen, visible only during print) -->
+  <div id="receipt-print-area"></div>
+
+  <!-- Header -->
+  <header>
+    <div class="logo-container">
+      <div class="logo-icon">S</div>
+      <div class="logo-text">
+        <h1>SmartCalc Ledger</h1>
+        <span>Shopkeeper Billing & Credit Book</span>
+      </div>
+    </div>
+    
+    <div class="header-actions">
+      <!-- Import / Export Actions -->
+      <button class="btn btn-outline" id="btn-export-csv" title="Export Ledger to CSV Spreadsheet">
+        📤 Export CSV
+      </button>
+      <button class="btn btn-outline" id="btn-backup-json" title="Backup full local database as JSON">
+        💾 Backup Database
+      </button>
+      <button class="btn btn-outline" id="btn-restore-json" title="Restore database from JSON backup file">
+        📥 Restore Backup
+      </button>
+      <input type="file" id="file-restore-input" accept=".json" style="display: none;">
+      
+      <!-- Theme Switcher -->
+      <button class="btn-icon-only" id="theme-toggle" title="Toggle Light/Dark Theme">
+        <span id="theme-icon">☀️</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- App Wrapper Grid -->
+  <div class="app-container">
+    
+    <!-- LEFT SIDEBAR: Calculator, Parser & Active Invoice -->
+    <aside class="sidebar-panel">
+      
+      <!-- Smart Calculator Panel -->
+      <div class="card calculator-card">
+        <div class="calc-display-wrapper">
+          <div class="calc-history" id="calc-history"></div>
+          <div class="calc-input" id="calc-input">0</div>
+        </div>
+        
+        <div class="calc-keypad">
+          <button class="calc-key clear">C</button>
+          <button class="calc-key operator">(</button>
+          <button class="calc-key operator">)</button>
+          <button class="calc-key operator">/</button>
+          
+          <button class="calc-key">7</button>
+          <button class="calc-key">8</button>
+          <button class="calc-key">9</button>
+          <button class="calc-key operator">*</button>
+          
+          <button class="calc-key">4</button>
+          <button class="calc-key">5</button>
+          <button class="calc-key">6</button>
+          <button class="calc-key operator">-</button>
+          
+          <button class="calc-key">1</button>
+          <button class="calc-key">2</button>
+          <button class="calc-key">3</button>
+          <button class="calc-key operator">+</button>
+          
+          <button class="calc-key">0</button>
+          <button class="calc-key">.</button>
+          <button class="calc-key operator">⌫</button>
+          <button class="calc-key operator">+ Add</button>
+          
+          <button class="calc-key equals">=</button>
+        </div>
+        
+        <!-- Natural Text Entry Parser -->
+        <div class="parser-section">
+          <div class="parser-label">
+            <span>SMART TEXT PARSER</span>
+            <span class="parser-help-trigger" id="parser-help-trigger">❔ How to use</span>
+          </div>
+          <textarea class="parser-textarea" id="parser-textarea" placeholder="e.g., 2 milk 60, 3 bread 30, rice 75"></textarea>
+          <button class="btn btn-primary" id="btn-parse-add" style="width: 100%;">
+            ⚡ Parse & Add Items
+          </button>
+        </div>
+      </div>
+      
+      <!-- Active Invoice / Checkout Card -->
+      <div class="card bill-card">
+        <div class="bill-header">
+          <span class="bill-title">Active Invoice Items</span>
+          <button class="btn btn-outline" id="btn-clear-bill" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">Clear All</button>
+        </div>
+        
+        <div class="bill-items-list" id="bill-items-list">
+          <!-- Populated dynamically via JS -->
+        </div>
+        
+        <div class="bill-total-section">
+          <div class="bill-total-row">
+            <span class="bill-total-label">Total Bill Amount:</span>
+            <span class="bill-total-amount" id="bill-total-amount">₹0.00</span>
+          </div>
+          
+          <!-- Checkout Customer Info & Record Details -->
+          <div class="bill-form-row">
+            <div class="input-group">
+              <label for="bill-cust-name">Name</label>
+              <input type="text" class="form-input" id="bill-cust-name" placeholder="Customer / Vendor">
+            </div>
+            <div class="input-group">
+              <label for="bill-cust-phone">Phone</label>
+              <input type="tel" class="form-input" id="bill-cust-phone" placeholder="Contact No.">
+            </div>
+          </div>
+          
+          <div class="bill-form-row">
+            <div class="input-group">
+              <label for="bill-tx-type">Tx Type</label>
+              <select class="form-input" id="bill-tx-type">
+                <option value="sale">Sale (Income)</option>
+                <option value="expense">Expense (Outflow)</option>
+              </select>
+            </div>
+            <div class="input-group">
+              <label for="bill-payment-method">Payment Mode</label>
+              <select class="form-input payment-select" id="bill-payment-method">
+                <option value="cash">💵 Cash</option>
+                <option value="upi">⚡ UPI / PayTM</option>
+                <option value="card">💳 Card</option>
+                <option value="credit">🤝 Udhar (Credit)</option>
+              </select>
+            </div>
+          </div>
+          
+          <div class="input-group" style="margin-top: 0.25rem;">
+            <label for="bill-notes">Additional Notes</label>
+            <input type="text" class="form-input" id="bill-notes" placeholder="Remarks, invoice details...">
+          </div>
+          
+          <div class="bill-form-row" style="margin-top: 0.5rem;">
+            <button class="btn btn-outline" id="btn-print-bill" style="flex: 1;">🖨️ Print Slip</button>
+            <button class="btn btn-success" id="btn-save-bill" style="flex: 1;">💾 Save Record</button>
+          </div>
+        </div>
+      </div>
+      
+    </aside>
+
+    <!-- RIGHT MAIN WORKSPACE: Dashboard Stats & Tabs -->
+    <main class="main-content">
+      
+      <!-- Top Overview KPI cards -->
+      <section class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon sales">💰</div>
+          <div class="stat-details">
+            <span class="stat-label">Today's Sales</span>
+            <span class="stat-val" id="kpi-sales">₹0.00</span>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon expenses">📉</div>
+          <div class="stat-details">
+            <span class="stat-label">Today's Expense</span>
+            <span class="stat-val" id="kpi-expenses">₹0.00</span>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon udhar">🤝</div>
+          <div class="stat-details">
+            <span class="stat-label">Total Udhar</span>
+            <span class="stat-val" id="kpi-udhar">₹0.00</span>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon net">⚖️</div>
+          <div class="stat-details">
+            <span class="stat-label">Today's Net Profit</span>
+            <span class="stat-val" id="kpi-net">₹0.00</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Ledger Workspace card with Tab Navigation -->
+      <section class="card workspace-card">
+        
+        <div class="tabs-header">
+          <nav class="tabs-navigation">
+            <button class="tab-btn active" data-tab="ledger">📝 Ledger Book</button>
+            <button class="tab-btn" data-tab="udhar">🤝 Credit (Udhar) Log</button>
+            <button class="tab-btn" data-tab="catalog">📦 Quick Catalog</button>
+            <button class="tab-btn" data-tab="analytics">📊 Sales Analytics</button>
+          </nav>
+        </div>
+
+        <!-- TAB CONTENT 1: Ledger book logs -->
+        <div class="tab-content active" id="ledger-tab">
+          <div class="table-controls">
+            <div class="search-wrapper">
+              <span class="search-icon">🔍</span>
+              <input type="text" class="search-input" id="ledger-search" placeholder="Search by name, item or Tx ID...">
+            </div>
+            
+            <div class="filter-group">
+              <select class="filter-select" id="ledger-filter-type">
+                <option value="all">All Types</option>
+                <option value="sale">Sales Only</option>
+                <option value="expense">Expenses Only</option>
+              </select>
+              
+              <select class="filter-select" id="ledger-filter-payment">
+                <option value="all">All Payments</option>
+                <option value="cash">Cash</option>
+                <option value="upi">UPI / Digital</option>
+                <option value="card">Card</option>
+                <option value="credit">Udhar (Credit)</option>
+                <option value="settle">Settlement</option>
+              </select>
+            </div>
+          </div>
+          
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tx ID</th>
+                  <th>Date & Time</th>
+                  <th>Type</th>
+                  <th>Customer / Vendor Details</th>
+                  <th>Payment Mode</th>
+                  <th>Amount</th>
+                  <th style="width: 100px;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="ledger-table-body">
+                <!-- Dynamically populated via JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB CONTENT 2: Udhar Credit Book accounts -->
+        <div class="tab-content" id="udhar-tab">
+          <div class="table-controls">
+            <div class="search-wrapper">
+              <span class="search-icon">🔍</span>
+              <input type="text" class="search-input" id="udhar-search" placeholder="Search customer name or phone...">
+            </div>
+          </div>
+          
+          <div class="udhar-grid" id="udhar-grid">
+            <!-- Dynamically populated customer cards -->
+          </div>
+        </div>
+
+        <!-- TAB CONTENT 3: Quick Add Catalog -->
+        <div class="tab-content" id="catalog-tab">
+          <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1rem;">
+            💡 Tap or click any item to quickly add 1 quantity of it to your active invoice on the left sidebar.
+          </div>
+          <div class="catalog-grid" id="catalog-grid">
+            <!-- Dynamically populated catalog items -->
+          </div>
+        </div>
+
+        <!-- TAB CONTENT 4: Visual Sales Analytics Charts -->
+        <div class="tab-content" id="analytics-tab">
+          <div class="analytics-container">
+            <!-- SVG Chart panel -->
+            <div class="card chart-card" style="box-shadow: none; border: none; padding: 0;">
+              <h3>Last 7 Days Sales Trend</h3>
+              <div class="chart-container" id="chart-container">
+                <!-- Custom SVG rendered by JavaScript -->
+              </div>
+            </div>
+            
+            <!-- Side breakdown panels -->
+            <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+              <!-- Top Items sold -->
+              <div class="card summary-list-card" style="box-shadow: none; padding: 0; border: none;">
+                <h3>Fast Selling Items</h3>
+                <div class="top-items-list" id="top-items-list">
+                  <!-- Populated via JS -->
+                </div>
+              </div>
+              
+              <!-- Payment mode distribution split -->
+              <div class="card summary-list-card" style="box-shadow: none; padding: 0; border: none;">
+                <h3>Sales Split by Payment Mode</h3>
+                <div class="payment-split-list" id="payment-split-list">
+                  <!-- Populated via JS -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+      
+    </main>
+  </div>
+
+  <!-- MODAL: Parser Help Guidelines -->
+  <div class="modal-overlay" id="parser-help-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title">Smart Text Parser Guidelines</h3>
+        <button class="modal-close" id="close-parser-help">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="parse-instructions">
+          <p>The parser lets you enter transactions by typing natural, comma-separated lists. Here are the formats you can use:</p>
+          <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 0.5rem 0;">
+          
+          <p><strong>1. Standard format (Qty, Item, Price):</strong></p>
+          <p><code>3 milk 60, 2 bread 30</code></p>
+          
+          <p><strong>2. Item and Price only (Qty defaults to 1):</strong></p>
+          <p><code>oil 130, sugar 45</code></p>
+          
+          <p><strong>3. Using multipliers (x, *, @):</strong></p>
+          <p><code>milk 2 x 60, egg 12 @ 8, flour 5kg 210</code></p>
+          
+          <p><strong>4. Mixed format (Commas or Newlines):</strong></p>
+          <p>You can type them all on one line separated by commas, or press Enter for a new line between items.</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" onclick="document.getElementById('parser-help-modal').classList.remove('active')">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Settle Credit Payment (Udhar Payment) -->
+  <div class="modal-overlay" id="pay-credit-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title">Settle Credit Account</h3>
+        <button class="modal-close" id="close-pay-credit-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.9rem; margin-bottom: 1rem; color: var(--text-secondary);">
+          Record cash/digital payment received from the customer to clear their outstanding balance.
+        </p>
+        <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+          <div style="display: flex; justify-content: space-between;">
+            <span>Customer Name:</span>
+            <strong id="pay-credit-name">-</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between;">
+            <span>Outstanding Balance:</span>
+            <strong style="color: var(--warning-color);" id="pay-credit-outstanding">₹0.00</strong>
+          </div>
+          <div class="input-group">
+            <label for="pay-credit-amount">Settlement Amount Paid (₹)</label>
+            <input type="number" class="form-input" id="pay-credit-amount" placeholder="e.g. 500" step="any">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="close-pay-credit-modal-btn" onclick="closePayCreditModal()">Cancel</button>
+        <button class="btn btn-success" id="btn-confirm-pay-credit">Confirm Payment</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Popups -->
+  <div class="toast" id="toast">
+    <span id="toast-text">Message placeholder</span>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
